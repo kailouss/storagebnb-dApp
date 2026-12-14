@@ -11,8 +11,8 @@
 
 | Name | Role |
 |---|---|
-| Trasadas, Dainz Andrei | Leader |
-| Somosera, Kaizen Louie | Member |
+| Somosera, Kaizen Louis | Leader |
+| Trasadas, Dainz Andrei | Member |
 | Vergara, Kimly John | Member |
 
 ## Problem
@@ -135,6 +135,8 @@ Three roles for the full app. **Lab 1 covers only the Contract role**, split amo
 - Each member demos and explains their own functions at the defense.
 
 ---
+
+See [WORKFLOW.md](WORKFLOW.md) for the order of work and merge plan.
 
 ### Later roles (Parts 2 and 3)
 
