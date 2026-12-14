@@ -31,14 +31,19 @@ npx hardhat console --network localhost
 
 Always run `compile` and `test` before saying work is done.
 
-## Layout
+## Layout (monorepo)
 
 ```
 contracts/StorageBnb.sol
 ignition/modules/StorageBnb.ts
 test/StorageBnb.ts
+scripts/          (helper scripts)
+docs/             (sketch, screenshots)
+frontend/         (Parts 2-3 only; do not create in Lab 1)
 hardhat.config.ts
 README.md
+SPEC.md
+WORKFLOW.md
 AGENTS.md
 ```
 
@@ -62,7 +67,10 @@ Rules:
 - Payment = `pricePerGB * sizeGB * months`, must equal `msg.value`.
 - Challenge deadline is a constant number of blocks (e.g., 50).
 - `submitProof` only records a timely answer in Part 1. Do not pretend it verifies data.
-- `slashHost` callable by anyone, only after the deadline passed with no proof.
+- `slashHost` callable by anyone, only after the deadline passed with no proof. Penalty = `collateral * sizeGB / capacityGB`; renter is credited `payment + share`; the listing is deactivated.
+- `completeDeal` reverts while a challenge is open.
+- Expiry uses `block.timestamp + months * 30 days`; challenge deadline uses block numbers.
+- **SPEC.md is the source of truth.** Read it first; if code needs to differ, update SPEC.md and tell the team.
 
 ## Security requirements (25% of grade)
 
