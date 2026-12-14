@@ -11,8 +11,8 @@
 
 | Name | Role |
 |---|---|
-| Somosera, Kaizen Louis | Leader |
-| Trasadas, Dainz Andrei | Member |
+| Trasadas, Dainz Andrei | Leader |
+| Somosera, Kaizen Louie | Member |
 | Vergara, Kimly John | Member |
 
 ## Problem
