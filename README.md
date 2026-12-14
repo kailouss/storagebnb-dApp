@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # storagebnb
 
 **Decentralized Cloud Storage Marketplace.** Rent out your spare drive space. Encrypted, split across hosts, no middleman.
@@ -131,3 +132,6 @@ _List what was AI-assisted (e.g., first draft of `Sapul.sol`, README) and what t
 ## Grading reference (Part 1)
 
 Works correctly 40% · Code quality and security 25% · Documentation 20% · Demo and questions 15%
+=======
+# storagebnb-dApp
+>>>>>>> 7c7451429d083fca153f901a34d74f35f88e2bc2
