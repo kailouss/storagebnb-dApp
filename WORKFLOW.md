@@ -1,90 +1,85 @@
 # WORKFLOW.md
 
-Who starts what, so nobody waits on anybody. Roles (A, B, C) are defined in [README.md](README.md#roles-and-assignments).
+Step-by-step team execution plan for Lab 1 so teammates do not block each other. Roles (Member A, B, C) are defined in [README.md](README.md#roles-and-assignments), and all contract rules live in [SPEC.md](SPEC.md).
 
-**Analogy:** Building a house. Agree on the blueprint, pour the foundation, then work in separate rooms.
+## The Dependency Map
 
-## The dependency problem
-
-| Who | Needs | From |
+| Member | Needs | From |
 |---|---|---|
-| B (proof) | A deal to challenge | A's `rentStorage` |
-| C (withdraw) | Balances to be credited | A's `completeDeal`, B's `slashHost` |
-| Everyone | A compiling project | C's setup |
-| Everyone | Same structs and names | The agreed spec |
+| B (proofs and slashing) | `Deal` struct and `deals` storage array | Phase 0 skeleton and A's `rentStorage` |
+| C (payouts, views, setup) | Credited balances in `pendingWithdrawals` | A's `cancelListing` and B's `submitProof` / `slashHost` |
+| Everyone | Compiling Hardhat 2 TypeScript project | Phase 0 skeleton |
+| Everyone | Identical structs, events, errors, and signatures | [SPEC.md](SPEC.md) |
 
-A and C are the **critical path**. B should never sit idle waiting for them.
+## Phase 0: Together (30 minutes, Before Parallel Coding)
 
-## Phase 0: Together (30-45 min, nobody codes alone yet)
-
-- [ ] Lock the spec: struct fields, function signatures, events, errors.
-- [ ] Decide the open rules:
-  - Slashed amount = the **whole listing collateral**
-  - `CHALLENGE_BLOCKS = 50`
-  - Price is per GB per month; payment = `pricePerGB * sizeGB * months`
-- [ ] **C pushes the skeleton first:** Hardhat TS setup, `.gitignore`, and `StorageBnb.sol` with structs, events, errors and **empty function stubs**, using section markers:
+- [x] Lock [SPEC.md](SPEC.md) as the single source of truth:
+  - 1 listing = 1 deal, flat deal price, `MIN_COLLATERAL = 0.01 ether`, `MAX_SHARDS = 20`
+  - `cancelListing(listingId)` returns unrented host collateral via `pendingWithdrawals`
+  - Time-gated proofs: `PROOF_INTERVAL = 1 days`, `PROOF_WINDOW = 1 days`, `PROOFS_REQUIRED = 3`
+  - Renter-only `slashHost(dealId)` after `nextProofDue` credits `payment + collateral` to renter
+  - Pull-only `withdraw()` with Checks-Effects-Interactions and 5-line inline `nonReentrant` lock
+- [ ] Run `npm install` and confirm `npx hardhat compile` passes on Solidity `0.8.24`.
+- [ ] Delete starter `Lock` files (`contracts/Lock.sol`, `ignition/modules/Lock.ts`, `test/Lock.ts`) after reading them as references.
+- [ ] **Member C pushes the skeleton first:** `contracts/StorageBnb.sol` containing constants, enum, structs, storage variables, all 7 events, all 18 custom errors, and empty function stubs inside clear section markers:
   ```solidity
-  // ===== A: Hosting and Renting =====
-  // ===== B: Proof and Penalty =====
-  // ===== C: Money and Views =====
+  // ===== Member A: Hosting and Renting =====
+  // ===== Member B: Proofs and Penalties =====
+  // ===== Member C: Payouts and Views =====
   ```
-- [ ] A and B clone, run `npm install`, and confirm `npx hardhat compile` passes.
+- [ ] Members A and B pull `main`, run `npm install`, and confirm `npx hardhat compile` passes cleanly.
 
-## Phase 1: Parallel work (one branch each)
+## Phase 1: Parallel Work (One Branch Each)
 
-| Member | Branch | Order of work |
+| Member | Branch | Order of Work |
 |---|---|---|
-| **A** | `feature/hosting-renting` | 1. `listStorage` + `rentStorage`; **push within the first hour** (unblocks B). 2. `completeDeal`. |
-| **B** | `feature/proof-penalty` | 1. `challengeHost`, `submitProof`, `slashHost` against the skeleton's structs. 2. Tests once A's slice is merged. |
-| **C** | `feature/money-setup` | 1. Shared `deployFixture` for tests. 2. `withdraw` + views. 3. Ignition module. 4. README and sketch. |
+| **A** | `feature/hosting-renting` | 1. Implement `listStorage`, `cancelListing`, and `rentStorage`. Push early to unblock B's full integration tests. 2. Add unit tests for all 3 functions and their custom errors. |
+| **B** | `feature/proofs-slashing` | 1. Implement an active-deal validation helper, `submitProof` (with `ProofTooEarly` and `ProofTooLate` guards), and `slashHost`. 2. Add timed tests using `time.increase` from `@nomicfoundation/hardhat-toolbox/network-helpers`. |
+| **C** | `feature/payouts-setup-demo` | 1. Implement `nonReentrant`, `withdraw`, and all 6 read views. 2. Create `ignition/modules/StorageBnb.ts` and shared `deployFixture` in `test/StorageBnb.ts`. 3. Add reentrancy test and end-to-end flow tests. |
 
-**Anti-block rule:** waiting on a teammate for more than 15 minutes? Stub the missing piece and keep going.
+**Anti-block rule:** If you are waiting on a teammate for more than 15 minutes, test against the Phase 0 skeleton and keep moving.
 
-## Phase 2: Merge in order (one at a time)
+## Phase 2: Merge Order (One Branch at a Time)
 
-1. **A first** (base of everything)
-2. **B second**
-3. **C last** (ties balances together)
+1. **Member A first** (creates listings and active deals)
+2. **Member B second** (adds proofs, completion, and slashing)
+3. **Member C last** (connects `withdraw()`, views, Ignition module, and end-to-end tests)
 
-Before each merge:
+Before each merge to `main`:
+
 ```bash
 git pull origin main
 npx hardhat compile
 npx hardhat test
 ```
-Merge only if both are green.
 
-**Conflict tip:** all three edit `StorageBnb.sol`. Stay inside your marked section, commit small, pull often.
+Merge only when both commands succeed with zero errors and zero warnings.
 
-## Phase 3: Integration
+## Phase 3: Local Deployment and Report Finalization
 
-- [ ] Run the full flow: list, rent, challenge, slash, withdraw.
-- [ ] Fix bugs in pairs, not alone.
-- [ ] Run the console demo exactly as it will happen at the defense.
+- [ ] Start Terminal 1: `npx hardhat node`.
+- [ ] Deploy in Terminal 2: `npx hardhat ignition deploy ./ignition/modules/StorageBnb.ts --network localhost`.
+- [ ] Run the full console walkthrough from [README.md](README.md#demo-from-the-console) (list, rent, `ProofTooEarly` revert, 3 timed proofs, host withdraw, second deal missed deadline, slash, renter withdraw, cancel listing, withdraw).
+- [ ] Paste the real verified `npx hardhat test` output, deployed contract address, Hardhat console transcript, and final `contracts/StorageBnb.sol` source into local `docs/Lab1_Report.html` (kept locally because `/docs` is git-ignored).
+- [ ] Regenerate both local deliverables (`docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx`). For the PDF, run Chrome headless:
+  ```bash
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --no-pdf-header-footer --print-to-pdf=docs/Lab1_Report.pdf docs/Lab1_Report.html
+  ```
+- [ ] Open `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` and check every page visually before submission.
 
-## Phase 4: Defense prep
+## Phase 4: Defense Prep
 
-- [ ] **Swap-explain:** each member explains *someone else's* function.
-- [ ] Dry run: stop the node, restart, redeploy, call every function from the console.
-- [ ] Fill in the AI disclosure in the README (max 20%); check `[AI]` commit tags.
-- [ ] No `.env` or keys committed.
-- [ ] README function table matches the contract.
-- [ ] Everyone has pulled the latest `main`.
+- [ ] **Swap-explain:** Every member explains another member's functions line by line.
+- [ ] **Fresh dry run:** Stop the Hardhat node, restart it, redeploy with Ignition, and run every core function from the console.
+- [ ] Confirm no `.env`, private keys, or seed phrases exist anywhere in the repo.
+- [ ] Confirm `SPEC.md`, `README.md`, `contracts/StorageBnb.sol`, and local `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` match 100%.
+- [ ] Confirm every teammate has pulled the latest `main`.
 
-## Timeline (adjust to your deadline)
-
-| Block | Work |
-|---|---|
-| Day 1 | Phase 0; A pushes list + rent |
-| Day 2 | Phase 1; B tests once A merges |
-| Day 3 | Phases 2-3 |
-| Day 4 | Phase 4; keep a buffer day before the defense |
-
-## Git cheat sheet
+## Git Cheat Sheet
 
 ```bash
-git checkout -b feature/<name>      # start your branch
-git add . && git commit -m "msg"    # small, frequent commits
-git pull origin main                # stay current
-git push -u origin feature/<name>   # then open a pull request
+git checkout -b feature/<name>      # create your feature branch
+git add . && git commit -m "msg"    # make small, focused commits
+git pull origin main                # stay up to date with main
+git push -u origin feature/<name>   # push and open a pull request
 ```

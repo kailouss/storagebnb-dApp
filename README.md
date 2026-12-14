@@ -1,22 +1,23 @@
 # storagebnb
 
-**Decentralized Cloud Storage Marketplace.** Rent out your spare drive space. Encrypted, split across hosts, no middleman.
+**Decentralized Cloud Storage Marketplace.** Rent out unused drive space. Encrypt and split files across hosts, with a smart contract handling escrow, storage proofs, and penalties.
 
-> Name note: "bnb" is the Airbnb joke (Airbnb for storage). This project runs on Ethereum (Hardhat), not BNB Chain.
+> Name note: "bnb" is a play on Airbnb (Airbnb for storage). This project runs on Ethereum-compatible Hardhat (local EVM), not BNB Chain.
 
-> CPU College of Engineering · SE 4234 / SE 4244 Cryptography / Blockchain
+> Central Philippine University, College of Engineering · SE 4234 / SE 4244 Cryptography / Blockchain
 > Lab Project: Mini-dApp · **Team Sapul DApp** · BSSE-4
 
-## Start here (for teammates)
+## Start Here (For Teammates)
 
-| Read | For |
+| File | Purpose |
 |---|---|
-| This README | The idea, architecture, roles, setup, defense guide |
-| [SPEC.md](SPEC.md) | Exact data model, function rules, money flow (source of truth) |
-| [WORKFLOW.md](WORKFLOW.md) | Who starts what, merge order, timeline |
-| [AGENTS.md](AGENTS.md) | Rules for AI coding tools (give this to Opus) |
+| This README | Project overview, architecture, roles, setup, console demo, and defense guide |
+| [SPEC.md](SPEC.md) | Exact data model, function signatures, errors, events, and money rules (source of truth) |
+| [WORKFLOW.md](WORKFLOW.md) | Task order, branch workflow, merge order, and defense prep checklist |
+| [AGENTS.md](AGENTS.md) | Project guardrails and contract rules for AI coding assistants |
+| Local `docs/` folder (git-ignored) | Formal Lab 1 report deliverables kept locally (`docs/Lab1_Report.docx`, `docs/Lab1_Report.pdf`, and editable source `docs/Lab1_Report.html`) |
 
-**Contents:** [Idea](#the-idea-in-plain-words) · [Why blockchain](#why-blockchain-not-a-normal-database) · [Architecture](#architecture) · [Glossary](#glossary) · [Functions](#features-and-functions) · [Roles](#roles-and-assignments) · [Deliverables](#lab-1-deliverables-checklist) · [Setup](#getting-started) · [Demo](#demo-from-the-console) · [Defense](#defense-guide) · [Troubleshooting](#troubleshooting) · [Rules](#rules-we-follow)
+**Contents:** [Team](#team) · [The Idea](#the-idea-in-plain-words) · [Why Blockchain](#why-blockchain-not-a-normal-database) · [Architecture](#architecture) · [Glossary](#glossary) · [Functions](#features-and-functions) · [Roles](#roles-and-assignments) · [Deliverables](#lab-1-deliverables-checklist) · [Setup](#getting-started) · [Console Demo](#demo-from-the-console) · [Structure](#project-structure) · [Defense Guide](#defense-guide) · [Troubleshooting](#troubleshooting) · [Rules](#rules-we-follow)
 
 ## Team
 
@@ -26,226 +27,189 @@
 | Trasadas, Dainz Andrei | Member |
 | Vergara, Kimly John | Member |
 
-## The idea in plain words
+## The Idea in Plain Words
 
-**Problem:** Clouds like Google Drive and AWS control your files, prices and uptime, while many personal drives sit unused.
+**Problem:** Cloud providers like Google Drive and AWS control your files, prices, and uptime. One company can raise prices, freeze an account, or shut down. Meanwhile, many personal computers have gigabytes of unused drive space.
 
-**Our solution:** Use many ordinary people's spare disk space, with a smart contract as the referee.
+**Our solution:** A marketplace where ordinary hosts rent out unused drive space and a smart contract acts as an automatic referee.
 
-**Analogy:** Airbnb for hard drives. A host lists space, a renter pays, and the host's collateral is the security deposit. If the host fails to prove they still hold the file, the deposit is forfeited.
+**Analogy:** Airbnb for hard drives. A host lists storage space and locks ETH collateral as a security deposit. A renter pays into escrow. If the host proves it kept the shards across three scheduled check-ins, the host earns the payment and gets its deposit back. If the host misses a proof deadline, the renter slashes the host and takes both the refund and the deposit.
 
-**What is a shard?** One piece of a file after you cut it up. Like a secret recipe: lock it in code (encrypt), tear it into 6 pieces (shards), and give each piece to a different neighbor (host).
-- No single host can read the file (each has one scrambled piece).
-- No single host can lose it (any 4 of 6 pieces can rebuild it, in the full design).
+**What is a shard?** One encrypted piece of a file. Think of a secret recipe: encrypt it, split it into pieces (shards), and assign those shards across multiple hosts.
+- No single host can read the file because each host only holds encrypted pieces and never receives the encryption key.
+- To spread one file across multiple hosts, the renter (or the Part 2 frontend) opens one deal per host and records the shard hashes assigned to that host (1 to 20 shard hashes per deal).
 
 **The flow**
-1. **List:** a host lists spare space at their price and locks collateral.
-2. **Rent:** a renter picks a host and pays into escrow. The browser encrypts the file and splits it into shards (one deal per shard).
-3. **Challenge:** the renter can ask "prove you still have it" and the host has 50 blocks to answer.
-4. **Penalty:** if the host misses the deadline, anyone can slash them. The renter gets a refund plus part of the collateral.
-5. **Finish:** when the rental expires, the host is credited the payment and withdraws it.
+1. **List (or cancel):** A host lists space at a flat deal price and locks at least `0.01 ETH` as collateral. If nobody rents the listing, the host can call `cancelListing` to reclaim the collateral.
+2. **Rent:** A renter picks an active listing, sends the exact price into escrow, and stores 1 to 20 non-empty shard hashes on-chain. That closes the listing and starts an active deal.
+3. **Prove:** Each proof round has a 1-day wait (`PROOF_INTERVAL`) followed by a 1-day submission window (`PROOF_WINDOW`). Waiting 1 day before each proof stops a host from firing 3 proofs in 3 seconds.
+4. **Complete:** On the 3rd on-time proof, the deal becomes `Completed` and `payment + collateral` is credited to the host's withdrawable balance.
+5. **Slash:** If the host misses a proof deadline, only the renter can call `slashHost`. The deal becomes `Slashed` and `payment + collateral` is credited to the renter's withdrawable balance.
+6. **Withdraw:** Either party pulls their own balance with `withdraw()`.
 
 **What lives where**
-| On-chain (the contract) | Off-chain |
+
+| On-chain (`StorageBnb.sol`) | Off-chain |
 |---|---|
-| Listings, deals, shard hashes, collateral, payments, penalties | The encrypted file shards (IPFS), encryption keys (stay with the renter) |
+| Listings, deals, shard hashes (`bytes32[]`), collateral, escrow payments, proof schedule, penalties | Encrypted file shards (IPFS hosts in Parts 2 and 3) and encryption keys (kept by the renter) |
 
-Files are too big and too private for a blockchain, so the chain stores only receipts and money.
+Files are too large and private for a blockchain, so the chain stores only receipts, shard hashes, and money rules.
 
-## Why blockchain, not a normal database?
+## Why Blockchain, Not a Normal Database?
 
-There is no trusted middleman. The contract holds the money and enforces penalties automatically, so strangers can trade without trusting each other or a company. With a normal database, the company running it could change prices, freeze payouts or edit records.
+- **No trusted middleman:** Hosts and renters are strangers. With a database, one company holds everyone's funds and decides disputes. The smart contract holds escrow and applies identical rules to everyone.
+- **Tamper-proof enforcement:** Payouts after 3 on-time proofs and penalties after a missed deadline run automatically in code. No admin can alter balances or cancel a penalty.
+- **Public audit trail:** Every listing, cancellation, deal, proof, completion, slash, and withdrawal emits an on-chain event anyone can inspect.
+- **Built-in value transfer:** ETH moves directly with the transaction, with no separate payment processor required.
 
 ## Architecture
 
-```
-┌──────────────┐   ┌──────────┐   ┌────────────────────────┐   ┌───────────────┐
-│   Web page   │──▶│ MetaMask │──▶│  StorageBnb contract   │   │ IPFS (shards, │
-│ encrypt +    │   │ (signs)  │   │  (local Hardhat node)  │   │  off-chain)   │
-│ shard files  │   └──────────┘   └────────────────────────┘   └───────────────┘
-└──────┬───────┘                                                        ▲
-       └──────────────────── uploads shards ───────────────────────────┘
+```text
++----------------+     +------------+     +------------------------------+     +-------------------+
+|    Web page    |---->|  MetaMask  |---->|   StorageBnb smart contract  |     |  IPFS hosts       |
+| encrypt +      |     | (signs tx) |     |   (local Hardhat, 31337)     |     |  (encrypted       |
+| shard files    |     +------------+     +------------------------------+     |   shards, off-    |
++-------+--------+                                                             |   chain, Part 2/3)|
+        |                                                                      +-------------------+
+        +----------------------------- uploads encrypted shards ------------------------+
 
 Functions users call through MetaMask:
-  Host:    listStorage(pricePerGB, capacityGB)      submitProof(dealId, proof)
-  Renter:  rentStorage(listingId, sizeGB, months, shardHash)   challengeHost(dealId)
-  Anyone:  completeDeal(dealId)   slashHost(dealId)   withdraw()
-  Reads:   getListing(id)   getDeal(id)   getDealsByRenter(addr)
-Events (the UI listens): StorageListed · DealCreated · ProofChallenged ·
-                         ProofSubmitted · HostSlashed · DealCompleted · Withdrawn
+  Host:    listStorage(price)   cancelListing(listingId)   submitProof(dealId)
+  Renter:  rentStorage(listingId, shardHashes)   slashHost(dealId)
+  Anyone:  withdraw() (when owed ETH)
+  Reads:   getListing(id)   getDeal(id)   getShardHashes(id)   getDealsByRenter(addr)
+           listingCount()   dealCount()   pendingWithdrawals(addr)
+
+Events (the UI listens):
+  StorageListed · ListingCancelled · DealCreated · ProofSubmitted ·
+  DealCompleted · HostSlashed · Withdrawn
 ```
 
-Lab 1 builds the contract box only and calls it from the Hardhat console. The web page, MetaMask and IPFS arrive in Parts 2 and 3.
+Lab 1 builds and verifies the smart contract box on a local Hardhat node and calls it from the Hardhat console. The web page, MetaMask integration, and IPFS uploads arrive in Parts 2 and 3.
 
 ## Glossary
 
 | Term | Meaning |
 |---|---|
-| **Smart contract** | A program on the blockchain that holds money and enforces rules |
-| **Host** | Person renting out spare disk space |
-| **Renter** | Person paying to store a file |
-| **Shard** | One encrypted piece of a file |
-| **IPFS** | A peer-to-peer file network; files are found by their hash |
-| **Hash** | A fingerprint of data; changes if the data changes |
-| **Collateral** | ETH the host locks as a deposit |
-| **Escrow** | The renter's payment, held by the contract until the deal ends |
-| **Slash** | Taking collateral from a host who failed a challenge |
-| **Deal** | One renter, one host, one shard, for a set number of months |
-| **Pull pattern** | Users withdraw their own money instead of the contract sending it |
-| **Reentrancy** | An attack where a receiver calls back into the contract mid-payout |
-| **Wei / ETH** | Smallest unit / main unit of Ethereum (1 ETH = 10^18 wei) |
-| **Hardhat** | Tool to compile, test and run a local Ethereum network |
-| **Ignition** | Hardhat's deploy system |
-| **MetaMask** | Wallet that signs transactions in the browser |
+| **Smart contract** | A program on the blockchain that holds funds and enforces rules automatically |
+| **Host** | A person renting out unused disk space |
+| **Renter** | A person paying to store encrypted file shards |
+| **Shard** | One encrypted piece of a split file |
+| **IPFS** | A peer-to-peer file network where files are addressed by content hash |
+| **Hash** | A fixed-size fingerprint (`bytes32`) of data that changes if one bit changes |
+| **Collateral** | ETH the host locks (`>= 0.01 ETH`) as a security deposit |
+| **Escrow** | The renter's payment, held by the contract until the deal finishes or gets slashed |
+| **Slash** | Forfeiting a host's collateral to the renter after a missed proof deadline |
+| **Deal** | One agreement between one renter and one host for 1 to 20 shard hashes |
+| **Pull pattern** | Users call `withdraw()` to pull their own owed ETH instead of the contract pushing ETH |
+| **Reentrancy** | An attack where a receiving contract calls back into `withdraw()` before its balance resets |
+| **Wei / ETH** | Smallest unit and main unit of Ethereum (`1 ETH = 10^18 wei`) |
+| **Hardhat** | Tooling to compile, test, and run a local Ethereum node |
+| **Ignition** | Hardhat's declarative deployment system |
+| **MetaMask** | Browser wallet that signs transactions in Parts 2 and 3 |
 
-## Features and functions
+## Features and Functions
 
 | Feature | Function | Caller | Effect |
 |---|---|---|---|
-| Hosting | `listStorage(pricePerGB, capacityGB)` payable | Host | Creates listing, locks collateral |
-| Renting | `rentStorage(listingId, sizeGB, months, shardHash)` payable | Renter | Creates deal, locks payment in escrow |
-| Renting | `completeDeal(dealId)` | Anyone, after expiry | Credits payment to host |
-| Proof | `challengeHost(dealId)` | Renter | Starts 50-block proof deadline |
-| Proof | `submitProof(dealId, proof)` | Host | Records answer before deadline |
-| Penalty | `slashHost(dealId)` | Anyone, after missed deadline | Host loses collateral share, renter refunded |
-| Money | `withdraw()` | Host / Renter | Pulls owed balance |
-| Views | `getListing`, `getDeal`, `getDealsByRenter` | Anyone | Read state for the UI |
+| 1. Hosting | `listStorage(price)` payable | Any host (`msg.value >= 0.01 ETH`) | Creates an active listing and locks collateral |
+| 1. Hosting | `cancelListing(listingId)` | Listing host only | Closes an unrented listing and credits collateral for withdrawal |
+| 2. Renting | `rentStorage(listingId, shardHashes)` payable | Any renter except host (`msg.value == price`) | Closes listing, stores 1 to 20 shard hashes, locks escrow, sets round 1 window |
+| 3. Proofs | `submitProof(dealId)` | Deal host only (inside `[nextProofAvailable, nextProofDue]`) | Advances proof count and next window. On proof 3, completes deal and credits host |
+| 3. Penalties | `slashHost(dealId)` | Deal renter only (after `nextProofDue`) | Marks deal `Slashed` and credits `payment + collateral` to renter |
+| Payout | `withdraw()` | Any address owed ETH | Zeroes balance first (CEI + inline `nonReentrant`), then sends ETH |
+| Views | `getListing`, `getDeal`, `getShardHashes`, `getDealsByRenter`, `listingCount`, `dealCount`, `pendingWithdrawals` | Anyone (free read) | Reads contract state for the console and UI |
 
-**Events:** `StorageListed`, `DealCreated`, `ProofChallenged`, `ProofSubmitted`, `HostSlashed`, `DealCompleted`, `Withdrawn`
+**Events (7):** `StorageListed`, `ListingCancelled`, `DealCreated`, `ProofSubmitted`, `DealCompleted`, `HostSlashed`, `Withdrawn`
 
-Full rules, structs, errors and money flow are in [SPEC.md](SPEC.md).
+Full structs, constants, custom errors, and security checks are in [SPEC.md](SPEC.md).
 
-## Roles and assignments
+## Roles and Assignments
 
-Three roles for the full app. **Lab 1 covers only the Contract role**, split among the three members below. Frontend and Connector are planned for Parts 2 and 3.
+Three roles exist for the full app. **Lab 1 covers the Contract role**, split across the three team slices below. Frontend and Connector arrive in Parts 2 and 3.
 
 | Role | Owns | Tools |
 |---|---|---|
 | **Frontend** | Tabs (Rent storage / My files / Become a host), file picker, in-browser encryption and sharding | HTML/React, Web Crypto |
-| **Connector** | MetaMask, contract calls, IPFS upload, event listeners that update the UI | ethers.js, IPFS client |
-| **Contract** | `StorageBnb.sol`, deploy, tests | Solidity, Hardhat |
+| **Connector** | MetaMask, contract calls, IPFS upload, event listeners that refresh the UI | ethers.js, IPFS client |
+| **Contract** | `StorageBnb.sol`, Ignition deploy, unit tests, console demo | Solidity, Hardhat 2 (TypeScript) |
 
-**Locked handoffs** (change only by updating the function table first):
-- Frontend → Connector: shard files, price, size, months
-- Connector → Contract: `listStorage`, `rentStorage`, `completeDeal`, `challengeHost`, `submitProof`, `slashHost`, `withdraw`
-- Contract → Connector: the six events and the `get*` views
+**Locked handoffs** (change only by updating [SPEC.md](SPEC.md) first):
+- Frontend to Connector: encrypted shard payloads, listing price, shard hashes
+- Connector to Contract: `listStorage`, `cancelListing`, `rentStorage`, `submitProof`, `slashHost`, `withdraw`
+- Contract to Connector: the 7 events and the read view functions
 
 ---
 
-### Lab 1: Contract role, split by member
+### Lab 1: Contract Role, Split by Member
+
+**Phase 0 Skeleton (Member C pushes first):** Member C pushes the initial `contracts/StorageBnb.sol` skeleton to `main` with all 5 constants, `enum DealStatus`, `struct Listing`, `struct Deal`, all storage variables (`listings`, `deals`, `dealsByRenter`, `pendingWithdrawals`, `locked`), all 7 events, all 18 custom errors, and empty function stubs so all three members build on the exact same layout.
 
 #### Member A: Hosting and Renting
-**Goal:** a host can list space, a renter can pay for it, and the deal can finish.
-
-**Data to define**
-- `Listing { host, pricePerGB, capacityGB, availableGB, collateral, active }`
-- `Deal { listingId, renter, host, sizeGB, months, payment, shardHash, expiry, status }`
-- Counters `nextListingId`, `nextDealId`; mappings `listings`, `deals`
+**Goal:** A host can list space or cancel an unrented listing, and a renter can pay to start a deal.
 
 **Tasks**
-- [ ] `listStorage(pricePerGB, capacityGB)` payable: store the listing, keep `msg.value` as collateral, emit `StorageListed`
-- [ ] `rentStorage(listingId, sizeGB, months, shardHash)` payable: reduce `availableGB`, create the deal, hold payment in escrow, set `expiry`, emit `DealCreated`
-- [ ] `completeDeal(dealId)`: after expiry, credit the payment to the host's balance, free the capacity, emit `DealCompleted`
+- [ ] `listStorage(price)` payable: validate `price > 0` and `msg.value >= MIN_COLLATERAL`, store listing, emit `StorageListed`
+- [ ] `cancelListing(listingId)`: check that the listing exists, the caller is the host, and the listing is active. Then close the listing, zero `listing.collateral`, credit `pendingWithdrawals[host]`, and emit `ListingCancelled`
+- [ ] `rentStorage(listingId, shardHashes)` payable: validate that the listing is active, the caller is not the host, the payment matches `listing.price`, and `shardHashes` has 1 to 20 non-empty entries. Then close the listing, create the `Deal`, set `nextProofAvailable` and `nextProofDue`, push to `dealsByRenter`, and emit `DealCreated`
 
-**Checks (`require` or custom errors)**
-- price, capacity, collateral and size all greater than 0
-- listing exists and is active; `sizeGB <= availableGB`
-- `msg.value == pricePerGB * sizeGB * months` (exact payment)
-- `completeDeal`: deal is active, expiry has passed, not already completed
+**Tests:** Happy path for list, cancel, and rent, every custom error revert, and all emitted events.
+**Be ready to explain:** Why `cancelListing` is needed so collateral cannot be trapped, why `MAX_SHARDS` caps the loop, and why multi-host sharding uses one deal per host.
 
-**Tests:** list, rent, complete happy path; each revert; events emitted.
-**Be ready to explain:** why payment sits in escrow until expiry, and why collateral is separate from payment.
-
-#### Member B: Proof and Penalty
-**Goal:** a renter can demand proof, and a host who fails loses collateral.
-
-**Data to define**
-- Challenge fields on the deal: `challengeDeadline` (block number), `challenged`, `proofSubmitted`
-- Constant `CHALLENGE_BLOCKS` (e.g., 50)
+#### Member B: Proofs and Penalties
+**Goal:** A host must prove storage across 3 separated intervals to earn payout, and a renter can slash a late host.
 
 **Tasks**
-- [ ] `challengeHost(dealId)`: only the renter, only on an active deal; set `challengeDeadline = block.number + CHALLENGE_BLOCKS`; emit `ProofChallenged`
-- [ ] `submitProof(dealId, proof)`: only the host, only before the deadline; mark proof submitted and clear the challenge; emit `ProofSubmitted`
-- [ ] `slashHost(dealId)`: anyone, only after the deadline with no proof; take the host's proportional collateral share (`collateral * sizeGB / capacityGB`), credit `payment + share` to the renter's balance, deactivate the listing, mark the deal slashed; emit `HostSlashed`
+- [ ] `submitProof(dealId)`: verify active deal, host caller, `block.timestamp >= nextProofAvailable` (`ProofTooEarly`), and `block.timestamp <= nextProofDue` (`ProofTooLate`). Increment `proofsDone`. On proofs 1 and 2, advance the next interval and deadline. On proof 3, clear timestamps to `0`, mark `Completed`, credit `payment + collateral` to `pendingWithdrawals[host]`, and emit `ProofSubmitted` + `DealCompleted`
+- [ ] `slashHost(dealId)`: verify active deal, renter caller, and `block.timestamp > nextProofDue` (`HostNotLate`). Mark `Slashed`, clear timestamps to `0`, credit `payment + collateral` to `pendingWithdrawals[renter]`, and emit `HostSlashed`
 
-**Checks**
-- caller role (renter vs host vs anyone)
-- no challenge on a finished deal; no second challenge while one is open
-- no slash before the deadline, after a proof, or twice
+**Tests:** Early proof reverts (`ProofTooEarly`), 3 timed proofs complete and credit host, missed deadline allows slash and credits renter, unauthorized callers and double slash revert. Use `time.increase` from `@nomicfoundation/hardhat-toolbox/network-helpers`.
+**Be ready to explain:** Why `PROOF_INTERVAL` stops a host from firing 3 proofs in 3 seconds, why Lab 1 `submitProof` checks liveness only, and how Part 3 adds cryptographic shard verification.
 
-**Tests:** proof in time (no slash); deadline missed (slash, refund); unauthorized caller reverts; double slash reverts. Use `mine()` to advance blocks.
-**Be ready to explain:** why anyone can call `slashHost`, and that Lab 1 `submitProof` only records a timely answer and does not verify the data (Merkle proofs are the Part 3 upgrade).
-
-#### Member C: Money, Setup and Demo
-**Goal:** safe withdrawals, readable state, and a working local demo.
+#### Member C: Payouts, Views, Setup, and Demo
+**Goal:** Safe withdrawals, readable views, clean Hardhat setup, full test suite, and live defense demo.
 
 **Tasks**
-- [ ] `withdraw()`: pull pattern; zero the balance **before** sending ETH; add `ReentrancyGuard`; revert if balance is 0
-- [ ] Views: `getListing(id)`, `getDeal(id)`, `getDealsByRenter(addr)`
-- [ ] Hardhat 2 TypeScript setup; `npx hardhat compile` clean
+- [ ] Phase 0 skeleton: push `contracts/StorageBnb.sol` with constants, `DealStatus`, structs, storage variables (including `pendingWithdrawals` and `locked`), all 7 events, all 18 custom errors, and empty stubs
+- [ ] `withdraw()`: implement the 5-line inline `nonReentrant` lock modifier, revert if balance is `0`, zero `pendingWithdrawals[msg.sender]` and emit `Withdrawn` before `.call{value: amount}("")`
+- [ ] Views: `getListing`, `getDeal`, `getShardHashes`, `getDealsByRenter`, `listingCount`, `dealCount`
 - [ ] Ignition module `ignition/modules/StorageBnb.ts`
-- [ ] Tests in `test/StorageBnb.ts`; end-to-end test (list, rent, challenge, slash, withdraw)
-- [ ] Console demo script (see "Demo from the console")
-- [ ] Docs: plan, function list and sketch match the contract
+- [ ] Shared test fixture and end-to-end tests in `test/StorageBnb.ts` (including a reentrancy test and direct ETH transfer revert test)
+- [ ] Console demo verification and final local update of git-ignored report files (`docs/Lab1_Report.html`, `docs/Lab1_Report.pdf`, and `docs/Lab1_Report.docx`)
 
-**Checks:** balances credited only by A's and B's logic; no ETH sent anywhere except `withdraw`.
-**Be ready to explain:** why pull beats push (reentrancy), what Ignition does, and how to run node, deploy and console in order.
-
-#### Everyone
-- Review each other's code before merging; use branches and pull requests.
-- Keep function names and signatures identical to the table above.
-- Each member demos and explains their own functions at the defense.
+**Be ready to explain:** Why pull beats push, how Checks-Effects-Interactions and `nonReentrant` stop reentrancy, what Hardhat Ignition does, and how to restart and redeploy before the live demo.
 
 ---
 
-See [WORKFLOW.md](WORKFLOW.md) for the order of work and merge plan.
+See [WORKFLOW.md](WORKFLOW.md) for the exact step-by-step order of work and merge plan.
 
-### Later roles (Parts 2 and 3)
+## Lab 1 Deliverables Checklist
 
-**Frontend:** build the three tabs, the file picker, AES encryption with Web Crypto, and splitting into shards; show deals from `getDealsByRenter`.
-**Connector:** connect MetaMask, call each contract function, upload shards to IPFS and store the hash, listen to events and refresh the UI.
-
-## Lab 1 deliverables checklist
-
-| Deliverable | Must contain | Owner | Done |
+| Deliverable | Must Contain | Owner | Done |
 |---|---|---|---|
-| Plan | Group, leader, problem, users, why blockchain; on-chain data, roles, function list per feature | C (all review) | [ ] |
-| Architecture sketch | Web page → MetaMask → contract, with function names | C | [ ] |
-| Solidity contract | Core functions for 2-3 features; compiles on 0.8.x | A, B, C | [ ] |
-| Local deployment | Deployed with Ignition on localhost; address recorded; functions called from console | C | [ ] |
-| Idea approved by instructor | Leader named | Leader | [ ] |
+| Plan | Group, leader, problem, users, why blockchain, on-chain data, roles, function list per feature | C (all review) | [x] |
+| Architecture sketch | Web page to MetaMask to contract, labeled with exact function names | C | [x] |
+| Solidity contract | Core functions for features 1 to 3 in `contracts/StorageBnb.sol`, compiles on `0.8.24` | A, B, C | [ ] |
+| Local deployment | Deployed with Ignition on `localhost`, address recorded, core functions called from console | C | [ ] |
+| Lab 1 Report | Formal CPU report in local git-ignored `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` matching final verified contract and console output | C (all review) | [ ] |
 
 **Grading (Part 1):** Works correctly 40% · Code quality and security 25% · Documentation 20% · Demo and questions 15%
 
-## Scope
+## Scope and Network Notes
 
-| Part | Scope | Status |
-|---|---|---|
-| Part 1 (Prelim) | Plan, sketch, contract, local Hardhat deploy | In progress |
-| Part 2 | Frontend, MetaMask, IPFS | Planned |
-| Part 3 | Merkle-proof verification, polish | Planned |
+| Part | Scope | Network | Status |
+|---|---|---|---|
+| Part 1 (Prelim) | Plan, sketch, `StorageBnb.sol`, tests, local Ignition deploy, console demo, PDF report | Local Hardhat node (`localhost`, chain `31337`) | Spec ready, implementation next |
+| Part 2 | Frontend UI, MetaMask wallet connection, IPFS encrypted shard storage | Local Hardhat or approved EVM testnet | Planned |
+| Part 3 | Cryptographic hash or Merkle proof verification in `submitProof`, polish | Local Hardhat or approved EVM testnet | Planned |
 
-Lab 1 note: `submitProof` only records that the host answered in time. Real on-chain verification is a Part 3 upgrade (see SPEC.md, known limitations).
+**Part 2 and Part 3 Testnet Note:** Lab 1 runs strictly on the local Hardhat node (`npx hardhat node`) with Hardhat's local test accounts. If the instructor requests a public EVM testnet in Part 2 or Part 3, an EVM-compatible testnet such as Sepolia or Hedera Testnet (JSON-RPC `https://testnet.hashio.io/api`, chain ID `296`, ECDSA test account only) can be added later in `hardhat.config.ts` without changing `StorageBnb.sol`.
 
-## Getting started
+## Getting Started
 
-Requires **Node.js (LTS)**, **Git** and **VS Code**. Use test accounts only.
+Requires **Node.js (LTS)**, **Git**, and **VS Code**. Use test accounts only.
 
-### A. First-time setup (Member C does this once, then pushes)
-
-```powershell
-npm init -y
-npm install --save-dev hardhat@hh2 @nomicfoundation/hardhat-toolbox@hh2
-npx hardhat init        # choose: Create a TypeScript project (not Viem)
-```
-
-- Delete the sample `Lock` contract, its test and its Ignition module after you've read how they are laid out.
-- Make sure `.gitignore` contains: `node_modules`, `.env`, `artifacts`, `cache`, `typechain-types`, `ignition/deployments`
-- Add `StorageBnb.sol` skeleton (see [WORKFLOW.md](WORKFLOW.md), Phase 0), compile, then push.
-
-### B. Everyone else
-
-```powershell
+```bash
 git clone https://github.com/kailouss/storagebnb-dApp.git
 cd storagebnb-dApp
 npm install
@@ -253,7 +217,7 @@ npx hardhat compile
 npx hardhat test
 ```
 
-### Ignition module (`ignition/modules/StorageBnb.ts`)
+### Ignition Module (`ignition/modules/StorageBnb.ts`)
 
 ```ts
 import { buildModule } from "@nomicfoundation/hardhat-ignition/modules";
@@ -264,9 +228,9 @@ export default buildModule("StorageBnbModule", (m) => {
 });
 ```
 
-## Run locally
+## Run Locally
 
-```powershell
+```bash
 # Terminal 1: local node (20 test accounts, 10,000 test ETH each, local only)
 npx hardhat node
 
@@ -274,147 +238,110 @@ npx hardhat node
 npx hardhat ignition deploy ./ignition/modules/StorageBnb.ts --network localhost
 ```
 
-Copy the printed contract address into the README or a note. **The node resets when stopped**, so redeploy before every demo.
+Record the printed contract address in local `docs/Lab1_Report.html` and re-export `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` (the `docs/` folder is git-ignored locally). **The local node resets when stopped**, so always redeploy before the live defense.
 
-## Demo from the console
+## Demo from the Console
 
-```powershell
+```bash
 npx hardhat console --network localhost
 ```
 
 ```js
-const c = await ethers.getContractAt("StorageBnb", "<address>")
-const [host, renter] = await ethers.getSigners()
+const c = await ethers.getContractAt("StorageBnb", "<DEPLOYED_ADDRESS>");
+const [deployer, host, renter] = await ethers.getSigners();
 
-// Host lists 100 GB at 0.001 ETH/GB/month with 1 ETH collateral
-await c.connect(host).listStorage(ethers.parseEther("0.001"), 100, { value: ethers.parseEther("1") })
+// 1. Host lists space for 0.05 ETH with 0.1 ETH collateral
+await c.connect(host).listStorage(ethers.parseEther("0.05"), { value: ethers.parseEther("0.1") });
+await c.getListing(0);
 
-// Renter rents 5 GB for 3 months (0.001 x 5 x 3 = 0.015 ETH)
-const hash = ethers.keccak256(ethers.toUtf8Bytes("shard-1"))
-await c.connect(renter).rentStorage(0, 5, 3, hash, { value: ethers.parseEther("0.015") })
+// 2. Renter rents listing 0 with two shard hashes
+const shards = [ethers.id("shard-1-report.pdf"), ethers.id("shard-2-report.pdf")];
+await c.connect(renter).rentStorage(0, shards, { value: ethers.parseEther("0.05") });
+await c.getDeal(0);
+await c.getShardHashes(0);
 
-// Renter challenges; host does not answer
-await c.connect(renter).challengeHost(0)
+// 3. Proof spam check: immediate submitProof reverts with ProofTooEarly
+await c.connect(host).submitProof(0).catch((e) => e.message);
 
-// Mine 51 blocks to pass the deadline, then slash
-await network.provider.send("hardhat_mine", ["0x33"])
-await c.slashHost(0)
+// 4. Happy path: 3 proofs spaced 1 day apart complete the deal and credit 0.15 ETH to host
+for (let i = 0; i < 3; i++) {
+  await network.provider.send("evm_increaseTime", [86401]);
+  await network.provider.send("evm_mine");
+  await c.connect(host).submitProof(0);
+}
+await c.getDeal(0);
+ethers.formatEther(await c.pendingWithdrawals(host.address)); // "0.15"
+await c.connect(host).withdraw();
 
-// Renter withdraws payment + collateral share
-await c.connect(renter).withdraw()
-await c.getDeal(0)
+// 5. Slash path: second deal misses the 2-day proof deadline (1 day interval + 1 day window)
+await c.connect(host).listStorage(ethers.parseEther("0.05"), { value: ethers.parseEther("0.1") });
+await c.connect(renter).rentStorage(1, shards, { value: ethers.parseEther("0.05") });
+await network.provider.send("evm_increaseTime", [172801]);
+await network.provider.send("evm_mine");
+await c.connect(renter).slashHost(1);
+await c.getDeal(1);
+ethers.formatEther(await c.pendingWithdrawals(renter.address)); // "0.15"
+await c.connect(renter).withdraw();
+
+// 6. Cancel path: host cancels an unrented listing and withdraws collateral
+await c.connect(host).listStorage(ethers.parseEther("0.05"), { value: ethers.parseEther("0.1") });
+await c.connect(host).cancelListing(2);
+await c.connect(host).withdraw();
 ```
 
-Also demo the good path: challenge, then `submitProof(0, "0x")` from the host in time.
+## Project Structure
 
-## Project structure
+**Monorepo layout:** One Git repository holds the smart contract, tests, docs, and future frontend. Lab 1 uses only the contract, Ignition, test, and `docs/` folders.
 
-**Structure name: Monorepo.** One Git repo holds every part of the app (contract, frontend, connector). Inside it, the Hardhat folders follow the standard Hardhat project layout.
-
-**Lab 1 needs only the top block.** Create `frontend/` and `docs/` when Parts 2 and 3 start.
-
-```
+```text
 storagebnb-dApp/
-├── contracts/                 # Solidity (Lab 1)
-│   └── StorageBnb.sol
+├── contracts/
+│   └── StorageBnb.sol           # Smart contract (Lab 1)
 ├── ignition/
 │   └── modules/
-│       └── StorageBnb.ts      # deploy module (Lab 1)
+│       └── StorageBnb.ts        # Ignition deploy module (Lab 1)
 ├── test/
-│   └── StorageBnb.ts          # automated tests (Lab 1)
-├── scripts/                   # helper scripts, e.g. demo.ts
-├── typechain-types/           # auto-generated, git-ignored
-├── artifacts/                 # auto-generated on compile, git-ignored
-├── cache/                     # auto-generated, git-ignored
-│
-├── frontend/                  # Parts 2-3 (own package.json)
-│   ├── src/
-│   │   ├── components/        # Frontend role: tabs, file picker, cards
-│   │   ├── lib/
-│   │   │   ├── crypto.ts      # Frontend role: encrypt + shard (Web Crypto)
-│   │   │   ├── contract.ts    # Connector role: ethers calls + event listeners
-│   │   │   ├── wallet.ts      # Connector role: MetaMask connect
-│   │   │   └── ipfs.ts        # Connector role: upload/fetch shards
-│   │   ├── abi/
-│   │   │   └── StorageBnb.json  # copied from artifacts after compile
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── index.html
-│   └── package.json
-│
-├── docs/                      # sketch image, slides, screenshots
-│   └── architecture.png
-│
+│   └── StorageBnb.ts            # Automated unit tests (Lab 1)
+├── scripts/                     # Optional helper scripts
+├── frontend/                    # Parts 2 and 3 only (do not create in Lab 1)
 ├── hardhat.config.ts
 ├── package.json
 ├── tsconfig.json
 ├── .gitignore
-├── .env                       # git-ignored, never commit
 ├── README.md
 ├── SPEC.md
 ├── WORKFLOW.md
 └── AGENTS.md
 ```
 
-| Folder | Owner |
-|---|---|
-| `contracts/`, `ignition/`, `test/`, `scripts/` | Contract role (A, B, C) |
-| `frontend/src/components/`, `lib/crypto.ts` | Frontend role |
-| `frontend/src/lib/contract.ts`, `wallet.ts`, `ipfs.ts`, `abi/` | Connector role |
-| `docs/` and the root `.md` files | Member C |
+## Defense Guide
 
-**ABI handoff:** after `npx hardhat compile`, copy `artifacts/contracts/StorageBnb.sol/StorageBnb.json` into `frontend/src/abi/`. This file is how the Connector learns the contract's functions.
+**Order:** Present problem, users, features, and architecture sketch (2 min) -> live local deploy and console demo -> individual Q&A.
 
-**`.gitignore` (must include):**
-
-```
-node_modules
-.env
-artifacts
-cache
-typechain-types
-ignition/deployments
-frontend/node_modules
-frontend/dist
-```
-
-Never commit `.env`, keys or seed phrases.
-
-## Defense guide
-
-**Order:** present problem, users, features and sketch (2 min) → live demo → questions.
-
-**Demo script:** start node → deploy → list → rent → challenge → (a) proof in time, (b) missed deadline and slash → withdraw → show `getDeal`.
-
-**Every member can be asked about any part. Practice these:**
-- Why blockchain and not a database?
-- What does the contract store, and what stays off-chain?
-- Why is payment held in escrow, and who can release it?
-- Why pull (`withdraw`) instead of pushing ETH?
-- What is reentrancy and how do you prevent it?
-- Why can anyone call `slashHost`?
-- What does Lab 1 `submitProof` not verify? How would Part 3 fix it?
-- Why exact payment in `rentStorage`?
-- Walk through one function line by line.
-
-**Rules:** laptop ready, project runs, node redeployed before demo. Code you cannot explain earns no points.
+**Questions every member must be able to answer:**
+- Why use a blockchain instead of a normal database?
+- What stays on-chain and what stays off-chain?
+- How does `PROOF_INTERVAL` prevent a malicious host from calling `submitProof` 3 times in 3 seconds?
+- How does an honest host recover collateral on both a rented deal and an unrented listing (`cancelListing`)?
+- Why use pull withdrawals (`withdraw()`) instead of sending ETH inside `submitProof` or `slashHost`?
+- How do Checks-Effects-Interactions and the inline `nonReentrant` lock prevent reentrancy?
+- Why cap `shardHashes` at `MAX_SHARDS = 20`?
+- What does Lab 1 `submitProof` check vs. what Part 3 will check?
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `refusing to merge unrelated histories` | `git pull origin main --allow-unrelated-histories --no-rebase` |
-| `rejected (non-fast-forward)` on push | `git pull origin main --rebase`, then push |
-| `HH108` / cannot connect to localhost | Start `npx hardhat node` in another terminal first |
-| Contract not found after restarting the node | The node reset; redeploy |
-| Ignition complains about an existing deployment | Add `--reset` to the deploy command, or delete `ignition/deployments` |
-| Compile error about pragma | Use `pragma solidity ^0.8.24;` and the Hardhat 2 toolbox |
+| `HH108` / cannot connect to `localhost` | Start `npx hardhat node` in Terminal 1 first |
+| Contract not found after restarting the node | The local node resets on stop. Redeploy with Ignition |
+| Ignition reports an existing deployment | Pass `--reset` or delete `ignition/deployments` |
+| Solidity pragma mismatch | Confirm `hardhat.config.ts` uses `solidity: "0.8.24"` and contract uses `pragma solidity ^0.8.24;` |
 | `Cannot find module` | Run `npm install` |
-| Wrong Hardhat version installed | Reinstall with `hardhat@hh2` and `@nomicfoundation/hardhat-toolbox@hh2` |
-| Transaction reverts with no message | Check caller role, `msg.value`, and that the deal or listing exists |
+| `ProofTooEarly` in console demo | Advance time by `86401` seconds (`evm_increaseTime`) and call `evm_mine` before each `submitProof` |
+| `HostNotLate` in console demo | Advance time by `172801` seconds (`PROOF_INTERVAL + PROOF_WINDOW + 1`) and call `evm_mine` before `slashHost` |
 
-## Rules we follow
+## Rules We Follow
 
-- **Test accounts only.** Never share or upload a real seed phrase or private key; never use real cryptocurrency.
-- Every member must be able to explain the code.
-- Small commits, branches, pull requests (see [WORKFLOW.md](WORKFLOW.md)).
+- **Test accounts only:** Never share, request, or commit a real seed phrase, real private key, or real funds. Keep `.env` out of Git.
+- **Full code ownership:** Per our instructor's class guidance, AI coding tools may assist with drafting and reviewing code and docs, provided every team member understands and can explain every line at the defense. Code you cannot explain earns no points.
+- **Single source of truth:** Keep [SPEC.md](SPEC.md), `contracts/StorageBnb.sol`, tests, and the local git-ignored reports (`docs/Lab1_Report.pdf`, `docs/Lab1_Report.docx`, and `docs/Lab1_Report.html`) aligned at all times.
