@@ -1,17 +1,19 @@
 {
-  "name": "sapul-dapp",
+  "name": "storagebnb-dapp",
   "version": "1.0.0",
-  "description": "",
+  "description": "Decentralized cloud storage marketplace (CPU SE 4234 / SE 4244 Lab Project)",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "compile": "hardhat compile",
+    "test": "hardhat test"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^6.1.2",
-    "hardhat": "^2.30.0"
+    "hardhat": "^2.30.0",
+    "typescript": "^5.9.0"
   }
 }
