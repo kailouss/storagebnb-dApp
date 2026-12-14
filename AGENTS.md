@@ -25,7 +25,7 @@ npm install
 npx hardhat compile
 npx hardhat test
 npx hardhat node                                   # terminal 1
-npx hardhat ignition deploy ./ignition/modules/Sapul.ts --network localhost   # terminal 2
+npx hardhat ignition deploy ./ignition/modules/StorageBnb.ts --network localhost   # terminal 2
 npx hardhat console --network localhost
 ```
 
@@ -34,9 +34,9 @@ Always run `compile` and `test` before saying work is done.
 ## Layout
 
 ```
-contracts/Sapul.sol
-ignition/modules/Sapul.ts
-test/Sapul.ts
+contracts/StorageBnb.sol
+ignition/modules/StorageBnb.ts
+test/StorageBnb.ts
 hardhat.config.ts
 README.md
 AGENTS.md
