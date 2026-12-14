@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # storagebnb
 
 **Decentralized Cloud Storage Marketplace.** Rent out your spare drive space. Encrypted, split across hosts, no middleman.
@@ -12,8 +11,8 @@
 
 | Name | Role |
 |---|---|
-| Somosera, Kaizen Louis | Leader |
-| Trasadas, Dainz Andrei | Member |
+| Trasadas, Dainz Andrei | Leader |
+| Somosera, Kaizen Louie | Member |
 | Vergara, Kimly John | Member |
 
 ## Problem
