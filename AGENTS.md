@@ -6,16 +6,17 @@ Guidance for AI coding agents working on **storagebnb** (`Team Sapul DApp`, Cent
 
 Hosts lock collateral (`>= 0.01 ETH`) and list storage space at a flat deal price. Renters pay exact price into escrow and record 1 to 20 encrypted shard hashes on-chain (opening one deal per host for multi-host storage). Hosts must submit 3 time-gated storage proofs (`PROOF_INTERVAL = 1 days`, `PROOF_WINDOW = 1 days`) to earn `payment + collateral`. If a host misses a deadline, the renter slashes the host and receives `payment + collateral`. Hosts can cancel unrented listings to reclaim collateral.
 
-## Current Scope: Part 1 Only
+## Current Scope: Part 2 (Tests and Front End)
 
-Build only the Solidity contract, Hardhat 2 TypeScript setup, Ignition deploy module, automated tests, and Lab 1 documentation/report. **Do not add** a frontend, IPFS code, MetaMask UI, Hedera/public testnet configs, or cryptographic Merkle proofs unless explicitly asked. Those belong to Parts 2 and 3.
+Lab 1 (contract, Ignition deploy, 29 unit tests) is complete. Current scope is **Part 2**: explicit access-control modifiers (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`), events on every state change, 8+ passing Hardhat tests (currently 29), and a modular TypeScript web frontend (`frontend/index.html`, `frontend/styles.css`, `frontend/src/*.ts` compiled with `npm run build:frontend` into `frontend/dist/`) connected to the local Hardhat node through MetaMask and served with `npx http-server`. **Do not add** Sepolia testnet deployment configs, IPFS uploads, or cryptographic Merkle proofs unless explicitly asked. Those belong to Part 3.
 
 ## Stack
 
 - Node.js LTS, **Hardhat 2** (`hardhat@hh2`, `@nomicfoundation/hardhat-toolbox@hh2`), TypeScript project (ethers v6, not Viem)
 - Solidity `pragma solidity ^0.8.24;` (`hardhat.config.ts` set to `"0.8.24"`)
 - Hardhat Ignition for local deployment (`localhost`, chain ID `31337`)
-- Zero extra npm dependencies (`@openzeppelin/contracts` is not installed, so use a 5-line inline `nonReentrant` lock + CEI)
+- Frontend: strict TypeScript ES modules (`frontend/src/*.ts`, compiled via `npm run build:frontend` to `frontend/dist/*.js`) + `frontend/index.html` & `frontend/styles.css`, using `ethers@6/dist/ethers.umd.min.js` from jsDelivr CDN (with local `node_modules` fallback), `BrowserProvider(window.ethereum)` (plus EIP-6963 discovery), and `npx http-server`
+- Zero extra npm dependencies (`@openzeppelin/contracts` is not installed, so use the 5-line inline `nonReentrant` lock + CEI)
 
 Do not upgrade to Hardhat 3 or switch to JavaScript, Viem, Foundry, or Sui Move. Keep TypeScript strict and avoid `any`.
 
@@ -25,8 +26,10 @@ Do not upgrade to Hardhat 3 or switch to JavaScript, Viem, Foundry, or Sui Move.
 npm install
 npx hardhat compile
 npx hardhat test
+npm run build:frontend                                                            # compile frontend/src/*.ts -> frontend/dist/*.js
 npx hardhat node                                                                  # terminal 1
 npx hardhat ignition deploy ./ignition/modules/StorageBnb.ts --network localhost  # terminal 2
+npx http-server                                                                   # terminal 3 -> open http://127.0.0.1:8080/frontend/
 npx hardhat console --network localhost
 ```
 
@@ -42,7 +45,20 @@ docs/Lab1_Report.html    (git-ignored locally)
 docs/Lab1_Report.pdf     (git-ignored locally)
 docs/Lab1_Report.docx    (git-ignored locally)
 scripts/
-frontend/                (Parts 2 and 3 only, do not create in Lab 1)
+frontend/
+  index.html
+  styles.css
+  tsconfig.json
+  src/
+    config.ts
+    types.ts
+    state.ts
+    dom.ts
+    wallet.ts
+    contract.ts
+    render.ts
+    main.ts
+  dist/                  (git-ignored build output from npm run build:frontend)
 hardhat.config.ts
 package.json
 tsconfig.json
@@ -64,12 +80,18 @@ PROOFS_REQUIRED = 3;
 MIN_COLLATERAL = 0.01 ether;
 MAX_SHARDS = 20;
 
+// Access-control modifiers (3) + reentrancy guard (1)
+onlyListingHost(uint256 listingId)
+onlyDealHost(uint256 dealId)
+onlyDealRenter(uint256 dealId)
+nonReentrant()
+
 // Write functions (6)
 listStorage(uint256 price) external payable returns (uint256 listingId)
-cancelListing(uint256 listingId) external returns (uint256 refund)
+cancelListing(uint256 listingId) external onlyListingHost(listingId) returns (uint256 refund)
 rentStorage(uint256 listingId, bytes32[] calldata shardHashes) external payable returns (uint256 dealId)
-submitProof(uint256 dealId) external returns (uint256 proofsDone)
-slashHost(uint256 dealId) external returns (uint256 amount)
+submitProof(uint256 dealId) external onlyDealHost(dealId) returns (uint256 proofsDone)
+slashHost(uint256 dealId) external onlyDealRenter(dealId) returns (uint256 amount)
 withdraw() external nonReentrant returns (uint256 amount)
 
 // Read views (6 + public mapping)

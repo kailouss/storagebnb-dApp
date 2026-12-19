@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StorageBnb — Decentralized Storage Marketplace</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script
+    src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"
+    onerror="this.onerror=null;this.src='../node_modules/ethers/dist/ethers.umd.min.js';"
+  ></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>StorageBnb</h1>
+        <p>Decentralized Cloud Storage Marketplace · Local Hardhat Node (Chain ID 31337)</p>
+      </div>
+      <div class="header-actions">
+        <button id="switchNetworkBtn" type="button">Switch to Hardhat (31337)</button>
+        <button id="connectBtn" class="primary" type="button">Connect MetaMask</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden" role="status"></div>
+
+    <!-- Connection & Contract Bar -->
+    <section class="card">
+      <h2>
+        <span>Wallet &amp; Contract Connection</span>
+        <button id="refreshBtn" class="small" type="button" disabled>Refresh State</button>
+      </h2>
+
+      <div class="row" style="margin-bottom: 14px;">
+        <div class="field" style="margin-bottom: 0; flex: 2;">
+          <label for="contractAddressInput">Deployed StorageBnb Address</label>
+          <input
+            id="contractAddressInput"
+            class="mono"
+            type="text"
+            placeholder="0x5FbDB2315678afecb367f032d93F642f64180aa3"
+          />
+        </div>
+        <button id="loadContractBtn" type="button">Load Contract</button>
+      </div>
+
+      <div class="status-grid">
+        <div class="stat">
+          <div class="stat-label">Connected Account</div>
+          <div id="accountValue" class="stat-value mono">Not connected</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Network / Chain ID</div>
+          <div id="networkValue" class="stat-value">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Wallet Balance</div>
+          <div id="balanceValue" class="stat-value">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Pending Withdrawal</div>
+          <div id="pendingValue" class="stat-value">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">On-Chain Block Time</div>
+          <div id="blockTimeValue" class="stat-value">—</div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 14px; justify-content: space-between; align-items: center;">
+        <span class="hint">
+          Pull-over-push payouts: completed deals, slashed escrow, and cancelled collateral are withdrawn here.
+        </span>
+        <button id="withdrawBtn" class="primary" type="button" disabled>Withdraw Pending ETH</button>
+      </div>
+    </section>
+
+    <!-- Primary Actions: Host & Renter -->
+    <div class="grid-2">
+      <!-- Host: List Storage -->
+      <section class="card">
+        <h2>1. Host: List Storage</h2>
+        <form id="listForm">
+          <div class="row">
+            <div class="field">
+              <label for="listPriceInput">Deal Price (ETH)</label>
+              <input id="listPriceInput" type="number" step="any" min="0" value="0.05" required />
+              <span class="hint">Flat price the renter pays into escrow.</span>
+            </div>
+            <div class="field">
+              <label for="listCollateralInput">Host Collateral (ETH)</label>
+              <input id="listCollateralInput" type="number" step="any" min="0" value="0.1" required />
+              <span class="hint">Minimum collateral is 0.01 ETH.</span>
+            </div>
+          </div>
+          <button id="listSubmitBtn" class="primary" type="submit" disabled>List Storage</button>
+        </form>
+      </section>
+
+      <!-- Renter: Rent Storage -->
+      <section class="card">
+        <h2>2. Renter: Rent Storage</h2>
+        <form id="rentForm">
+          <div class="row">
+            <div class="field">
+              <label for="rentListingIdInput">Listing ID</label>
+              <input id="rentListingIdInput" type="number" min="0" step="1" value="0" required />
+            </div>
+            <div class="field">
+              <label for="rentPriceInput">Exact Payment (ETH)</label>
+              <input id="rentPriceInput" type="number" step="any" min="0" value="0.05" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="rentShardsInput">Shard Hashes or Labels (1–20, one per line)</label>
+            <textarea id="rentShardsInput" required>shard-1-report.pdf
+shard-2-report.pdf</textarea>
+            <span class="hint">
+              Enter <code>0x…</code> 32-byte hashes or plain shard names (hashed automatically with <code>ethers.id()</code>).
+            </span>
+          </div>
+          <button id="rentSubmitBtn" class="primary" type="submit" disabled>Rent Storage</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Direct Action & Access Control Demo Panel -->
+    <section class="card">
+      <h2>3. Proofs, Slashing &amp; Access Control Actions</h2>
+      <p class="hint" style="margin-top: 0;">
+        Use the buttons inside the tables below, or enter any ID here to test restricted functions from a different MetaMask account
+        (e.g., triggering <code>NotHost()</code> or <code>NotRenter()</code> during defense).
+      </p>
+      <div class="grid-3">
+        <form id="cancelForm">
+          <h3>Cancel Listing (Host Only)</h3>
+          <div class="row">
+            <div class="field" style="margin-bottom: 0;">
+              <label for="cancelListingIdInput">Listing ID</label>
+              <input id="cancelListingIdInput" type="number" min="0" step="1" value="0" required />
+            </div>
+            <button id="cancelSubmitBtn" type="submit" disabled>Cancel Listing</button>
+          </div>
+        </form>
+
+        <form id="proofForm">
+          <h3>Submit Proof (Deal Host Only)</h3>
+          <div class="row">
+            <div class="field" style="margin-bottom: 0;">
+              <label for="proofDealIdInput">Deal ID</label>
+              <input id="proofDealIdInput" type="number" min="0" step="1" value="0" required />
+            </div>
+            <button id="proofSubmitBtn" class="primary" type="submit" disabled>Submit Proof</button>
+          </div>
+        </form>
+
+        <form id="slashForm">
+          <h3>Slash Host (Deal Renter Only)</h3>
+          <div class="row">
+            <div class="field" style="margin-bottom: 0;">
+              <label for="slashDealIdInput">Deal ID</label>
+              <input id="slashDealIdInput" type="number" min="0" step="1" value="0" required />
+            </div>
+            <button id="slashSubmitBtn" class="danger" type="submit" disabled>Slash Host</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Localhost Time-Travel Demo Helper -->
+    <section id="localToolsCard" class="card local-tools">
+      <h2>
+        <span>Local Hardhat Demo Helper (Chain ID 31337 Only)</span>
+        <span class="badge warn">Local Node Only</span>
+      </h2>
+      <p class="hint" style="margin-top: 0;">
+        Because proof rounds require <code>PROOF_INTERVAL = 1 day</code> and slashing requires missing
+        <code>PROOF_INTERVAL + PROOF_WINDOW = 2 days</code>, these buttons advance the local Hardhat node clock
+        (<code>evm_increaseTime</code> + <code>evm_mine</code>) so you can demo proofs and slashing live.
+      </p>
+      <div class="row">
+        <button id="advance1DayBtn" type="button" disabled>+1 Day (86,401s) — Unlock Next Proof</button>
+        <button id="advance2DaysBtn" type="button" disabled>+2 Days (172,801s) — Trigger Slash Window</button>
+      </div>
+    </section>
+
+    <!-- Listings Table -->
+    <section class="card">
+      <h2>
+        <span>Storage Listings (<span id="listingCountValue">0</span>)</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Host</th>
+              <th>Price</th>
+              <th>Collateral</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="listingsBody">
+            <tr><td colspan="6" class="empty-state">Connect MetaMask and load the contract to view listings.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Deals Table -->
+    <section class="card">
+      <h2>
+        <span>Storage Deals (<span id="dealCountValue">0</span>)</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Deal / Listing</th>
+              <th>Parties</th>
+              <th>Escrow</th>
+              <th>Proofs</th>
+              <th>Proof Window</th>
+              <th>Shards</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dealsBody">
+            <tr><td colspan="8" class="empty-state">Connect MetaMask and load the contract to view deals.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Transaction & Event Log -->
+    <section class="card">
+      <h2>
+        <span>Transaction &amp; Event Log</span>
+        <button id="clearLogBtn" class="small" type="button">Clear Log</button>
+      </h2>
+      <ul id="txLogList" class="tx-list">
+        <li class="empty-state">No transactions submitted yet in this session.</li>
+      </ul>
+    </section>
+  </div>
+
+  <script type="module" src="./dist/main.js"></script>
+</body>
+</html>

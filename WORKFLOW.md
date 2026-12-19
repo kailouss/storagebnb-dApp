@@ -19,15 +19,15 @@ Step-by-step team execution plan for Lab 1 so teammates do not block each other.
   - Time-gated proofs: `PROOF_INTERVAL = 1 days`, `PROOF_WINDOW = 1 days`, `PROOFS_REQUIRED = 3`
   - Renter-only `slashHost(dealId)` after `nextProofDue` credits `payment + collateral` to renter
   - Pull-only `withdraw()` with Checks-Effects-Interactions and 5-line inline `nonReentrant` lock
-- [ ] Run `npm install` and confirm `npx hardhat compile` passes on Solidity `0.8.24`.
-- [ ] Delete starter `Lock` files (`contracts/Lock.sol`, `ignition/modules/Lock.ts`, `test/Lock.ts`) after reading them as references.
-- [ ] **Member C pushes the skeleton first:** `contracts/StorageBnb.sol` containing constants, enum, structs, storage variables, all 7 events, all 18 custom errors, and empty function stubs inside clear section markers:
+- [x] Run `npm install` and confirm `npx hardhat compile` passes on Solidity `0.8.24`.
+- [x] Delete starter `Lock` files (`contracts/Lock.sol`, `ignition/modules/Lock.ts`, `test/Lock.ts`) after reading them as references.
+- [x] **Member C pushes the skeleton first:** `contracts/StorageBnb.sol` containing constants, enum, structs, storage variables, all 7 events, all 18 custom errors, and empty function stubs inside clear section markers:
   ```solidity
   // ===== Member A: Hosting and Renting =====
   // ===== Member B: Proofs and Penalties =====
   // ===== Member C: Payouts and Views =====
   ```
-- [ ] Members A and B pull `main`, run `npm install`, and confirm `npx hardhat compile` passes cleanly.
+- [x] Members A and B pull `main`, run `npm install`, and confirm `npx hardhat compile` passes cleanly.
 
 ## Phase 1: Parallel Work (One Branch Each)
 
@@ -74,6 +74,19 @@ Merge only when both commands succeed with zero errors and zero warnings.
 - [ ] Confirm no `.env`, private keys, or seed phrases exist anywhere in the repo.
 - [ ] Confirm `SPEC.md`, `README.md`, `contracts/StorageBnb.sol`, and local `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` match 100%.
 - [ ] Confirm every teammate has pulled the latest `main`.
+
+## Lab 2: Tests and Front End (Midterm)
+
+- [x] Add explicit access-control modifiers (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`) in `contracts/StorageBnb.sol` and align `SPEC.md`.
+- [x] Confirm all 7 events cover every state change and `npx hardhat test` passes **29 / 29** tests (exceeding the 8-test minimum).
+- [x] Build modular TypeScript frontend (`frontend/src/*.ts`, `frontend/index.html`, `frontend/styles.css`, compiled via `npm run build:frontend`) using `ethers@6/dist/ethers.umd.min.js` + `BrowserProvider` + EIP-6963 discovery.
+- [x] Verify all flows through MetaMask on `Hardhat Localhost (31337)` served via `npx http-server` (`http://127.0.0.1:8080/frontend/`): list, wrong-account `NotHost()` revert, cancel, withdraw, rent, 3 timed proofs, complete, missed deadline, wrong-account `NotRenter()` revert, and slash.
+
+### Lab 2 Defense Prep
+- [ ] Run `npx hardhat test` live (29 passing).
+- [ ] Start `npx hardhat node`, deploy with Ignition (`--network localhost`), and run `npx http-server`.
+- [ ] Demo main features through MetaMask and show a restricted function rejecting an unauthorized account (`NotHost()` / `NotRenter()`).
+- [ ] Every member can explain the modifiers, events, tests, and `frontend/src/` TypeScript modules.
 
 ## Git Cheat Sheet
 
