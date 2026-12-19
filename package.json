@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "compile": "hardhat compile",
-    "test": "hardhat test"
+    "test": "hardhat test",
+    "build:frontend": "tsc -p frontend/tsconfig.json",
+    "watch:frontend": "tsc -p frontend/tsconfig.json --watch"
   },
   "keywords": [],
   "author": "",

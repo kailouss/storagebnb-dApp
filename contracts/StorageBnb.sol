@@ -105,6 +105,24 @@ contract StorageBnb {
         locked = false;
     }
 
+    modifier onlyListingHost(uint256 listingId) {
+        if (listingId >= listings.length) revert ListingNotFound(listingId);
+        if (msg.sender != listings[listingId].host) revert NotHost();
+        _;
+    }
+
+    modifier onlyDealHost(uint256 dealId) {
+        if (dealId >= deals.length) revert DealNotFound(dealId);
+        if (msg.sender != deals[dealId].host) revert NotHost();
+        _;
+    }
+
+    modifier onlyDealRenter(uint256 dealId) {
+        if (dealId >= deals.length) revert DealNotFound(dealId);
+        if (msg.sender != deals[dealId].renter) revert NotRenter();
+        _;
+    }
+
     // ===== Member A: Hosting and Renting =====
 
     /// @notice List storage for a flat deal price. msg.value is locked as collateral.
@@ -119,10 +137,8 @@ contract StorageBnb {
     }
 
     /// @notice Close an unrented listing. The collateral goes to the host's withdraw balance.
-    function cancelListing(uint256 listingId) external returns (uint256 refund) {
-        if (listingId >= listings.length) revert ListingNotFound(listingId);
+    function cancelListing(uint256 listingId) external onlyListingHost(listingId) returns (uint256 refund) {
         Listing storage listing = listings[listingId];
-        if (msg.sender != listing.host) revert NotHost();
         if (!listing.active) revert ListingNotActive(listingId);
 
         listing.active = false;
@@ -177,11 +193,9 @@ contract StorageBnb {
 
     /// @notice Host checks in for the current proof round. The third on-time proof completes the deal.
     /// @dev Lab 1 checks liveness only. Part 3 will verify a hash or Merkle proof against shardHashes.
-    function submitProof(uint256 dealId) external returns (uint256 proofsDone) {
-        if (dealId >= deals.length) revert DealNotFound(dealId);
+    function submitProof(uint256 dealId) external onlyDealHost(dealId) returns (uint256 proofsDone) {
         Deal storage deal = deals[dealId];
         if (deal.status != DealStatus.Active) revert DealNotActive(dealId);
-        if (msg.sender != deal.host) revert NotHost();
         // the interval stops a host from sending all three proofs in a few seconds
         if (block.timestamp < deal.nextProofAvailable) revert ProofTooEarly(deal.nextProofAvailable);
         if (block.timestamp > deal.nextProofDue) revert ProofTooLate(deal.nextProofDue);
@@ -207,11 +221,9 @@ contract StorageBnb {
     }
 
     /// @notice Renter takes the payment and the host's collateral after a missed deadline.
-    function slashHost(uint256 dealId) external returns (uint256 amount) {
-        if (dealId >= deals.length) revert DealNotFound(dealId);
+    function slashHost(uint256 dealId) external onlyDealRenter(dealId) returns (uint256 amount) {
         Deal storage deal = deals[dealId];
         if (deal.status != DealStatus.Active) revert DealNotActive(dealId);
-        if (msg.sender != deal.renter) revert NotRenter();
         if (block.timestamp <= deal.nextProofDue) revert HostNotLate(deal.nextProofDue);
 
         amount = deal.payment + deal.collateral;

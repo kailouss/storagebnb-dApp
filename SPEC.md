@@ -16,8 +16,9 @@ The single source of truth for `contracts/StorageBnb.sol`. If code and this file
 | Deal completion | Submitting the 3rd on-time proof marks the deal `Completed`, clears proof timestamps to `0`, and credits `payment + collateral` to `pendingWithdrawals[host]` |
 | Slashing | Only the deal's renter can call `slashHost(dealId)` after `block.timestamp > nextProofDue`. The deal becomes `Slashed` and `payment + collateral` is credited to `pendingWithdrawals[renter]` |
 | Payout pattern | Pull-over-push. All ETH leaves the contract only through `withdraw()`, protected by Checks-Effects-Interactions and a 5-line inline `nonReentrant` lock |
-| Lab 1 proof scope | `submitProof` checks liveness (on-time check-ins across 3 separated intervals). It does not verify file bytes on-chain. Cryptographic hash or Merkle proof checks arrive in Part 3 |
-| Network scope | Local Hardhat node (`npx hardhat node`, `localhost`, chain ID `31337`) only for Lab 1 |
+| Proof scope | `submitProof` checks liveness (on-time check-ins across 3 separated intervals). It does not verify file bytes on-chain. Cryptographic hash or Merkle proof checks are deferred to future/Part 3 extensions |
+| Access control | Explicit Solidity modifiers (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`) + `nonReentrant` guard with custom errors |
+| Network scope | Local Hardhat node (`npx hardhat node`, `localhost`, chain ID `31337`) for Parts 1 and 2; Sepolia testnet in Part 3 |
 
 ## 2. Data Model
 
@@ -108,8 +109,8 @@ listStorage(price) + collateral
   - pushes `Listing({ host: msg.sender, price: price, collateral: msg.value, active: true })`
 - Emits: `StorageListed(listingId, msg.sender, price, msg.value)`
 
-**`cancelListing(uint256 listingId) external returns (uint256 refund)`**
-- Caller: only the listing's host.
+**`cancelListing(uint256 listingId) external onlyListingHost(listingId) returns (uint256 refund)`**
+- Caller: only the listing's host (enforced by `onlyListingHost`).
 - Checks:
   - `listingId < listings.length` (else revert `ListingNotFound(listingId)`)
   - `msg.sender == listing.host` (else revert `NotHost()`)
@@ -141,12 +142,12 @@ listStorage(price) + collateral
 
 ### Member B: Proofs and Penalties
 
-**`submitProof(uint256 dealId) external returns (uint256 proofsDone)`**
-- Caller: only the deal's host.
+**`submitProof(uint256 dealId) external onlyDealHost(dealId) returns (uint256 proofsDone)`**
+- Caller: only the deal's host (enforced by `onlyDealHost`).
 - Checks:
   - `dealId < deals.length` (else revert `DealNotFound(dealId)`)
-  - `deal.status == DealStatus.Active` (else revert `DealNotActive(dealId)`)
   - `msg.sender == deal.host` (else revert `NotHost()`)
+  - `deal.status == DealStatus.Active` (else revert `DealNotActive(dealId)`)
   - `block.timestamp >= deal.nextProofAvailable` (else revert `ProofTooEarly(deal.nextProofAvailable)`)
   - `block.timestamp <= deal.nextProofDue` (else revert `ProofTooLate(deal.nextProofDue)`)
 - Effects:
@@ -163,12 +164,12 @@ listStorage(price) + collateral
     - `deal.nextProofDue = deal.nextProofAvailable + PROOF_WINDOW`
     - emits `ProofSubmitted(dealId, proofsDone, deal.nextProofAvailable, deal.nextProofDue)`
 
-**`slashHost(uint256 dealId) external returns (uint256 amount)`**
-- Caller: only the deal's renter.
+**`slashHost(uint256 dealId) external onlyDealRenter(dealId) returns (uint256 amount)`**
+- Caller: only the deal's renter (enforced by `onlyDealRenter`).
 - Checks:
   - `dealId < deals.length` (else revert `DealNotFound(dealId)`)
-  - `deal.status == DealStatus.Active` (else revert `DealNotActive(dealId)`)
   - `msg.sender == deal.renter` (else revert `NotRenter()`)
+  - `deal.status == DealStatus.Active` (else revert `DealNotActive(dealId)`)
   - `block.timestamp > deal.nextProofDue` (else revert `HostNotLate(deal.nextProofDue)`)
 - Effects:
   - `amount = deal.payment + deal.collateral`
@@ -270,14 +271,14 @@ error ReentrantCall();
 
 ## 8. Security Checklist
 
-- [ ] Every external write function validates caller role and state before updating storage
-- [ ] All state updates run before external ETH transfers (Checks-Effects-Interactions)
-- [ ] ETH exits the contract only inside `withdraw()`
-- [ ] `withdraw()` zeroes `pendingWithdrawals[msg.sender]` before `.call` and enforces the inline `nonReentrant` lock
-- [ ] `submitProof()` enforces both `block.timestamp >= nextProofAvailable` (stops instant 3-proof spam) and `block.timestamp <= nextProofDue`
-- [ ] `rentStorage()` enforces exact payment (`msg.value == listing.price`) and bounds `shardHashes.length` to `1..MAX_SHARDS` (stops gas-limit DoS)
-- [ ] Single-termination guard: once a deal becomes `Completed` or `Slashed`, neither `submitProof` nor `slashHost` can run again
-- [ ] No `tx.origin`, no `receive()` or `fallback()`, no external dependencies, Solidity `^0.8.24` (built-in checked arithmetic)
+- [x] Every external write function validates caller role and state before updating storage (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`)
+- [x] All state updates run before external ETH transfers (Checks-Effects-Interactions)
+- [x] ETH exits the contract only inside `withdraw()`
+- [x] `withdraw()` zeroes `pendingWithdrawals[msg.sender]` before `.call` and enforces the inline `nonReentrant` lock
+- [x] `submitProof()` enforces both `block.timestamp >= nextProofAvailable` (stops instant 3-proof spam) and `block.timestamp <= nextProofDue`
+- [x] `rentStorage()` enforces exact payment (`msg.value == listing.price`) and bounds `shardHashes.length` to `1..MAX_SHARDS` (stops gas-limit DoS)
+- [x] Single-termination guard: once a deal becomes `Completed` or `Slashed`, neither `submitProof` nor `slashHost` can run again
+- [x] No `tx.origin`, no `receive()` or `fallback()`, no external dependencies, Solidity `^0.8.24` (built-in checked arithmetic)
 
 ## 9. Known Limitations (Explain Honestly at Defense)
 
@@ -286,15 +287,15 @@ error ReentrantCall();
 - **Off-chain encryption and IPFS:** File encryption, sharding, and IPFS storage run in the browser and off-chain hosts in Parts 2 and 3.
 - **Local network in Lab 1:** Lab 1 deploys only to the local Hardhat node (`localhost`, chain ID `31337`). Public EVM testnets (such as Sepolia or Hedera Testnet, chain ID `296`) are optional Part 2 or Part 3 targets if requested by the instructor.
 
-## 10. Test Checklist
+## 10. Test Checklist (29 Passing in `test/StorageBnb.ts`)
 
 Use `loadFixture` and `time` from `@nomicfoundation/hardhat-toolbox/network-helpers`.
 
-- [ ] `listStorage`: stores listing, emits `StorageListed`, rejects `price == 0`, rejects `msg.value < MIN_COLLATERAL`
-- [ ] `cancelListing`: closes active listing, credits collateral to host, emits `ListingCancelled`, rejects non-host, rejects missing or already closed listing
-- [ ] `rentStorage`: closes listing, creates deal, stores `shardHashes`, records `dealsByRenter`, sets `nextProofAvailable` and `nextProofDue`, emits `DealCreated`, rejects missing or inactive listing, host self-rental, wrong payment, 0 or >20 shards, and empty `bytes32(0)` shard hash
-- [ ] `submitProof`: rejects calls before `nextProofAvailable` (`ProofTooEarly`), rejects calls after `nextProofDue` (`ProofTooLate`), rejects non-host (`NotHost`), advances schedule on proofs 1 and 2, completes deal and credits `payment + collateral` on proof 3, emits `ProofSubmitted` and `DealCompleted`
-- [ ] `slashHost`: rejects before deadline (`HostNotLate`), rejects non-renter (`NotRenter`), slashes after `PROOF_INTERVAL + PROOF_WINDOW`, credits `payment + collateral` to renter, emits `HostSlashed`, rejects double slash (`DealNotActive`) and rejects slashing a completed deal
-- [ ] `withdraw`: transfers full owed balance, zeroes `pendingWithdrawals`, emits `Withdrawn` before `.call`, rejects zero balance (`NothingToWithdraw`), blocks reentrancy attack from a malicious receiver contract (assert `TransferFailed` on the outer transaction if the attacker does not catch the inner revert, or catch and assert `ReentrantCall()` inside the attacker)
-- [ ] Direct ETH transfer: sending plain ETH directly to the contract reverts because no `receive()` or `fallback()` exists
-- [ ] Views: `getListing`, `getDeal`, `getShardHashes`, `getDealsByRenter`, `listingCount`, `dealCount` return accurate state and revert with `ListingNotFound` or `DealNotFound` on invalid IDs
+- [x] `listStorage`: stores listing, emits `StorageListed`, rejects `price == 0`, rejects `msg.value < MIN_COLLATERAL`
+- [x] `cancelListing`: closes active listing, credits collateral to host, emits `ListingCancelled`, rejects non-host (`onlyListingHost`), rejects missing or already closed listing
+- [x] `rentStorage`: closes listing, creates deal, stores `shardHashes`, records `dealsByRenter`, sets `nextProofAvailable` and `nextProofDue`, emits `DealCreated`, rejects missing or inactive listing, host self-rental, wrong payment, 0 or >20 shards, and empty `bytes32(0)` shard hash
+- [x] `submitProof`: rejects calls before `nextProofAvailable` (`ProofTooEarly`), rejects calls after `nextProofDue` (`ProofTooLate`), rejects non-host (`onlyDealHost` -> `NotHost`), advances schedule on proofs 1 and 2, completes deal and credits `payment + collateral` on proof 3, emits `ProofSubmitted` and `DealCompleted`
+- [x] `slashHost`: rejects before deadline (`HostNotLate`), rejects non-renter (`onlyDealRenter` -> `NotRenter`), slashes after `PROOF_INTERVAL + PROOF_WINDOW`, credits `payment + collateral` to renter, emits `HostSlashed`, rejects double slash (`DealNotActive`) and rejects slashing a completed deal
+- [x] `withdraw`: transfers full owed balance, zeroes `pendingWithdrawals`, emits `Withdrawn` before `.call`, rejects zero balance (`NothingToWithdraw`), blocks reentrancy attack from a malicious receiver contract (assert `TransferFailed` on the outer transaction if the attacker does not catch the inner revert, or catch and assert `ReentrantCall()` inside the attacker)
+- [x] Direct ETH transfer: sending plain ETH directly to the contract reverts because no `receive()` or `fallback()` exists
+- [x] Views: `getListing`, `getDeal`, `getShardHashes`, `getDealsByRenter`, `listingCount`, `dealCount` return accurate state and revert with `ListingNotFound` or `DealNotFound` on invalid IDs

@@ -85,7 +85,7 @@ Events (the UI listens):
   DealCompleted · HostSlashed · Withdrawn
 ```
 
-Lab 1 builds and verifies the smart contract box on a local Hardhat node and calls it from the Hardhat console. The web page, MetaMask integration, and IPFS uploads arrive in Parts 2 and 3.
+Lab 1 built and verified `StorageBnb.sol` on a local Hardhat node from the Hardhat console. **Lab 2** adds explicit access-control modifiers (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`), verifies 29 passing Hardhat tests, and connects the modular TypeScript web frontend (`frontend/index.html`, `frontend/styles.css`, `frontend/src/*.ts` built with `npm run build:frontend`) to the local Hardhat node through MetaMask (`ethers@6/dist/ethers.umd.min.js` + `BrowserProvider`) served via `npx http-server`. Sepolia testnet deployment arrives in Part 3.
 
 ## Glossary
 
@@ -110,14 +110,14 @@ Lab 1 builds and verifies the smart contract box on a local Hardhat node and cal
 
 ## Features and Functions
 
-| Feature | Function | Caller | Effect |
+| Feature | Function | Access Control / Caller | Effect |
 |---|---|---|---|
 | 1. Hosting | `listStorage(price)` payable | Any host (`msg.value >= 0.01 ETH`) | Creates an active listing and locks collateral |
-| 1. Hosting | `cancelListing(listingId)` | Listing host only | Closes an unrented listing and credits collateral for withdrawal |
-| 2. Renting | `rentStorage(listingId, shardHashes)` payable | Any renter except host (`msg.value == price`) | Closes listing, stores 1 to 20 shard hashes, locks escrow, sets round 1 window |
-| 3. Proofs | `submitProof(dealId)` | Deal host only (inside `[nextProofAvailable, nextProofDue]`) | Advances proof count and next window. On proof 3, completes deal and credits host |
-| 3. Penalties | `slashHost(dealId)` | Deal renter only (after `nextProofDue`) | Marks deal `Slashed` and credits `payment + collateral` to renter |
-| Payout | `withdraw()` | Any address owed ETH | Zeroes balance first (CEI + inline `nonReentrant`), then sends ETH |
+| 1. Hosting | `cancelListing(listingId)` | `onlyListingHost` (`NotHost`) | Closes an unrented listing and credits collateral for withdrawal |
+| 2. Renting | `rentStorage(listingId, shardHashes)` payable | Any renter except host (`CannotRentOwnListing`, `msg.value == price`) | Closes listing, stores 1 to 20 shard hashes, locks escrow, sets round 1 window |
+| 3. Proofs | `submitProof(dealId)` | `onlyDealHost` (`NotHost`), inside `[nextProofAvailable, nextProofDue]` | Advances proof count and next window. On proof 3, completes deal and credits host |
+| 3. Penalties | `slashHost(dealId)` | `onlyDealRenter` (`NotRenter`), after `nextProofDue` | Marks deal `Slashed` and credits `payment + collateral` to renter |
+| Payout | `withdraw()` | `nonReentrant`, any address owed ETH | Zeroes balance first (CEI + inline `nonReentrant`), then sends ETH |
 | Views | `getListing`, `getDeal`, `getShardHashes`, `getDealsByRenter`, `listingCount`, `dealCount`, `pendingWithdrawals` | Anyone (free read) | Reads contract state for the console and UI |
 
 **Events (7):** `StorageListed`, `ListingCancelled`, `DealCreated`, `ProofSubmitted`, `DealCompleted`, `HostSlashed`, `Withdrawn`
@@ -189,19 +189,30 @@ See [WORKFLOW.md](WORKFLOW.md) for the exact step-by-step order of work and merg
 |---|---|---|---|
 | Plan | Group, leader, problem, users, why blockchain, on-chain data, roles, function list per feature | C (all review) | [x] |
 | Architecture sketch | Web page to MetaMask to contract, labeled with exact function names | C | [x] |
-| Solidity contract | Core functions for features 1 to 3 in `contracts/StorageBnb.sol`, compiles on `0.8.24` | A, B, C | [ ] |
-| Local deployment | Deployed with Ignition on `localhost`, address recorded, core functions called from console | C | [ ] |
-| Lab 1 Report | Formal CPU report in local git-ignored `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` matching final verified contract and console output | C (all review) | [ ] |
+| Solidity contract | Core functions for features 1 to 3 in `contracts/StorageBnb.sol`, compiles on `0.8.24` | A, B, C | [x] |
+| Local deployment | Deployed with Ignition on `localhost`, address recorded, core functions called from console | C | [x] |
+| Lab 1 Report | Formal CPU report in local git-ignored `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` matching final verified contract and console output | C (all review) | [x] |
 
 **Grading (Part 1):** Works correctly 40% · Code quality and security 25% · Documentation 20% · Demo and questions 15%
+
+## Lab 2 Deliverables Checklist
+
+| Deliverable | Must Contain | Done |
+|---|---|---|
+| Updated contract | Explicit access-control modifiers (`onlyListingHost`, `onlyDealHost`, `onlyDealRenter`), `nonReentrant`, and 7 events covering every state change | [x] |
+| Tests | 8+ passing tests covering normal use, reverts, events, and access control (**29 passing** in `test/StorageBnb.ts`) | [x] |
+| Web page | Modular TypeScript frontend (`frontend/src/*.ts`, `frontend/index.html`, `frontend/styles.css`) compiled with `npm run build:frontend`, connected via MetaMask (`ethers@6` UMD + `BrowserProvider`), all features usable, tx hashes & decoded errors shown | [x] |
+| Local deployment | Contract deployed on local Hardhat node (`localhost`, chain ID `31337`) and served with `npx http-server` | [x] |
+
+**Grading (Part 2):** Works correctly 40% · Code quality and security 25% · Documentation 20% · Demo and questions 15%
 
 ## Scope and Network Notes
 
 | Part | Scope | Network | Status |
 |---|---|---|---|
-| Part 1 (Prelim) | Plan, sketch, `StorageBnb.sol`, tests, local Ignition deploy, console demo, PDF report | Local Hardhat node (`localhost`, chain `31337`) | Spec ready, implementation next |
-| Part 2 | Frontend UI, MetaMask wallet connection, IPFS encrypted shard storage | Local Hardhat or approved EVM testnet | Planned |
-| Part 3 | Cryptographic hash or Merkle proof verification in `submitProof`, polish | Local Hardhat or approved EVM testnet | Planned |
+| Part 1 (Prelim) | Plan, sketch, `StorageBnb.sol`, tests, local Ignition deploy, console demo, PDF report | Local Hardhat node (`localhost`, chain `31337`) | Complete |
+| Part 2 (Midterm) | Access-control modifiers, events, 29 passing tests, MetaMask web page (`frontend/`) served via `npx http-server` | Local Hardhat node (`localhost`, chain `31337`) | Complete |
+| Part 3 (Final) | Sepolia testnet deployment, end-to-end dApp, README with Etherscan links & tx hashes | Sepolia testnet | Planned |
 
 **Part 2 and Part 3 Testnet Note:** Lab 1 runs strictly on the local Hardhat node (`npx hardhat node`) with Hardhat's local test accounts. If the instructor requests a public EVM testnet in Part 2 or Part 3, an EVM-compatible testnet such as Sepolia or Hedera Testnet (JSON-RPC `https://testnet.hashio.io/api`, chain ID `296`, ECDSA test account only) can be added later in `hardhat.config.ts` without changing `StorageBnb.sol`.
 
@@ -231,12 +242,24 @@ export default buildModule("StorageBnbModule", (m) => {
 ## Run Locally
 
 ```bash
+# Build the TypeScript frontend (compiles frontend/src/*.ts -> frontend/dist/*.js)
+npm run build:frontend
+
 # Terminal 1: local node (20 test accounts, 10,000 test ETH each, local only)
 npx hardhat node
 
 # Terminal 2: deploy
 npx hardhat ignition deploy ./ignition/modules/StorageBnb.ts --network localhost
+
+# Terminal 3: serve the Lab 2 web page (do not open index.html directly via file://)
+npx http-server
+# Open http://127.0.0.1:8080/frontend/ in your browser
 ```
+
+**MetaMask local network setup (Lab 2):**
+1. Add network in MetaMask (or click **Switch to Hardhat (31337)** in the web app): RPC URL `http://127.0.0.1:8545`, Chain ID `31337`, Currency `ETH`.
+2. Import 2–3 public test account private keys from `npx hardhat node` (e.g., Host, Renter, and an unauthorized third account for the access-control demo). Use these keys on the local node only.
+3. If MetaMask shows `nonce too high` after restarting `npx hardhat node`, reset its activity data (**Settings → Advanced → Clear activity tab data**).
 
 Record the printed contract address in local `docs/Lab1_Report.html` and re-export `docs/Lab1_Report.pdf` and `docs/Lab1_Report.docx` (the `docs/` folder is git-ignored locally). **The local node resets when stopped**, so always redeploy before the live defense.
 
@@ -303,7 +326,19 @@ storagebnb-dApp/
 ├── test/
 │   └── StorageBnb.ts            # Automated unit tests (Lab 1)
 ├── scripts/                     # Optional helper scripts
-├── frontend/                    # Parts 2 and 3 only (do not create in Lab 1)
+├── frontend/                    # Lab 2 & 3 web UI (strict TypeScript, served with npx http-server)
+│   ├── index.html               # Main dApp page (loads ethers@6 UMD + ./dist/main.js)
+│   ├── styles.css               # UI styling
+│   ├── tsconfig.json            # Strict browser ES module TypeScript config
+│   └── src/
+│       ├── config.ts            # Network constants, paths, and fallback ABI
+│       ├── types.ts             # EIP-6963, ethers, state, listing/deal, and log interfaces
+│       ├── state.ts             # Shared app state container
+│       ├── dom.ts               # Typed DOM elements, formatting, shard parsing, error decoding
+│       ├── wallet.ts            # EIP-6963 / window.ethereum discovery, MetaMask connect & network switch
+│       ├── contract.ts          # ABI/address loading, contract binding, tx runner, local time-travel
+│       ├── render.ts            # Listings table, deals table, and transaction/event log rendering
+│       └── main.ts              # Entry point wiring DOM events and startup
 ├── hardhat.config.ts
 ├── package.json
 ├── tsconfig.json
@@ -337,8 +372,11 @@ storagebnb-dApp/
 | Ignition reports an existing deployment | Pass `--reset` or delete `ignition/deployments` |
 | Solidity pragma mismatch | Confirm `hardhat.config.ts` uses `solidity: "0.8.24"` and contract uses `pragma solidity ^0.8.24;` |
 | `Cannot find module` | Run `npm install` |
-| `ProofTooEarly` in console demo | Advance time by `86401` seconds (`evm_increaseTime`) and call `evm_mine` before each `submitProof` |
-| `HostNotLate` in console demo | Advance time by `172801` seconds (`PROOF_INTERVAL + PROOF_WINDOW + 1`) and call `evm_mine` before `slashHost` |
+| `ProofTooEarly` in console demo | Advance time by `86401` seconds (`evm_increaseTime`) and call `evm_mine` before each `submitProof` (or use **+1 Day** in the Lab 2 Local Hardhat Demo Helper) |
+| `HostNotLate` in console demo | Advance time by `172801` seconds (`PROOF_INTERVAL + PROOF_WINDOW + 1`) and call `evm_mine` before `slashHost` (or use **+2 Days** in the Lab 2 Local Hardhat Demo Helper) |
+| MetaMask shows `0 ETH` on Hardhat Localhost | Use **Import an account (Private Key)** with the keys printed by `npx hardhat node` instead of **Add a new Ethereum account** |
+| MetaMask shows `nonce too high` after restarting Hardhat node | In MetaMask, go to **Settings → Advanced → Clear activity tab data**, redeploy with Ignition (`--reset`), and refresh the page |
+| MetaMask not detected in browser | Serve via `npx http-server` (`http://127.0.0.1:8080/frontend/`), not `file://`, and use a normal browser window where MetaMask is enabled |
 
 ## Rules We Follow
 
